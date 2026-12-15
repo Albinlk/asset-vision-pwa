@@ -1,0 +1,62 @@
+import type { z } from "zod";
+import type {
+  ASSET_CATEGORIES,
+  ASSET_CONDITIONS,
+  ASSET_STATUSES,
+  USER_ROLES,
+  aiExtractionSchema,
+  batchAiExtractionSchema,
+} from "@/lib/validations/asset";
+
+export type UserRole = (typeof USER_ROLES)[number];
+export type AssetCategory = (typeof ASSET_CATEGORIES)[number];
+export type AssetCondition = (typeof ASSET_CONDITIONS)[number];
+export type AssetStatus = (typeof ASSET_STATUSES)[number];
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string | null;
+  role: UserRole;
+  created_at: string;
+}
+
+export interface Asset {
+  id: string;
+  asset_tag: string;
+  name: string;
+  category: AssetCategory;
+  brand: string | null;
+  model: string | null;
+  serial_number: string | null;
+  barcode: string | null;
+  condition: AssetCondition;
+  status: AssetStatus;
+  location: string;
+  assigned_to: string | null;
+  purchase_price: number | null;
+  purchase_date: string | null;
+  image_url: string | null;
+  label_image_url: string | null;
+  ai_metadata: AIExtractionResult | Record<string, unknown> | null;
+  last_audited_at: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AssetLogAction = "CREATED" | "UPDATED" | "ASSIGNED" | "AUDITED" | "STATUS_CHANGE";
+
+export interface AssetLog {
+  id: string;
+  asset_id: string;
+  action_type: AssetLogAction;
+  summary: string;
+  metadata: Record<string, unknown> | null;
+  performed_by: string | null;
+  created_at: string;
+}
+
+export type AIExtractionResult = z.infer<typeof aiExtractionSchema>;
+export type BatchAIExtractionItem = z.infer<typeof batchAiExtractionSchema>["items"][number];
