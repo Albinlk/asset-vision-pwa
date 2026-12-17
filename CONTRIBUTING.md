@@ -24,12 +24,14 @@ Use **either** a free cloud project **or** a local stack.
 **Local stack** (needs Docker)
 
 ```bash
-npx supabase init      # first time only; creates supabase/config.toml
-npx supabase start     # prints the local API URL and anon key
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/schema.sql
+npm install            # installs the pinned Supabase CLI (devDependency)
+npx supabase start     # applies supabase/migrations/ and prints the local URLs and keys
+npx supabase db reset  # wipe and re-apply the migrations at any time
 ```
 
-If you don't have `psql`, paste `supabase/schema.sql` into the SQL editor of local Studio (http://127.0.0.1:54323) instead. Put the printed API URL (`http://127.0.0.1:54321`) and anon key into `.env.local`. Local Supabase does not send real emails, so sign-up confirmation links appear in the Mailpit/Inbucket UI listed by `supabase start`.
+`supabase/config.jsonc` moves the local ports to 5532x (API `http://127.0.0.1:55321`, DB `55322`, Studio `http://127.0.0.1:55323`, Mailpit `http://127.0.0.1:55324`) so the stack can run beside another project on the defaults. Put the API URL and the publishable key from `npx supabase status` into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Email confirmation is off locally, so sign-up logs straight in; any auth emails land in Mailpit.
+
+`supabase/migrations/*_schema.sql` is a copy of `supabase/schema.sql`. Keep the two in sync when you change the schema.
 
 ### Environment variables
 
