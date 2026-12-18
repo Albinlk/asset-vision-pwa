@@ -1,0 +1,78 @@
+// Server-only helpers for the camera kiosk: grab a frame from the kiosk camera and ask the vision service about it.
+import { z } from "zod";
+import { HttpError } from "@/lib/ai/gemini";
+import type { Detection } from "@/lib/kiosk/labels";
+
+export const MAX_FRAME_BYTES = 8_000_000;
+const DEFAULT_VISION_SERVICE_URL = "http://127.0.0.1:8000";
+
+const visionResultSchema = z.object({
+  model: z.string(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  detections: z.array(
+    z.object({
+      label: z.string(),
+      confidence: z.number().min(0).max(1),
+      box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }),
+    }),
+  ),
+  qr_codes: z.array(z.string().max(2048)).max(20),
+});
+
+export type VisionResult = z.infer<typeof visionResultSchema> & { detections: Detection[] };
+
+export interface Frame {
+  bytes: ArrayBuffer;
+  mimeType: string;
+}
+
+/** Pulls one JPEG from the kiosk camera (Raspberry Pi or ESP32) on the local network (CAMERA_URL, e.g. http://raspberrypi.local:8080/capture). */
+export async function captureFromCamera(): Promise<Frame> {
+  const url = process.env.CAMERA_URL;
+  if (!url) throw new HttpError(500, "CAMERA_URL is not set in .env.local. Use the webcam source, or add the camera's /capture URL.");
+
+  let response: Response;
+  try {
+    const key = process.env.CAMERA_KEY;
+    response = await fetch(url, {
+      cache: "no-store",
+      headers: key ? { "X-Camera-Key": key } : undefined,
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new HttpError(503, `The kiosk camera did not answer at ${url}. Check it is powered and on the same Wi-Fi.`);
+  }
+  if (!response.ok) throw new HttpError(502, `The kiosk camera returned HTTP ${response.status}`);
+
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength === 0) throw new HttpError(502, "The kiosk camera sent an empty frame");
+  if (bytes.byteLength > MAX_FRAME_BYTES) throw new HttpError(502, "The kiosk camera frame is too large (max 8 MB)");
+  return { bytes, mimeType: response.headers.get("content-type")?.split(";")[0] || "image/jpeg" };
+}
+
+/** Runs YOLO + QR reading on one frame via the vision service (see vision-service/). */
+export async function detectObjects(frame: Frame): Promise<VisionResult> {
+  const base = (process.env.VISION_SERVICE_URL || DEFAULT_VISION_SERVICE_URL).replace(/\/$/, "");
+
+  let response: Response;
+  try {
+    response = await fetch(`${base}/detect`, {
+      method: "POST",
+      headers: { "Content-Type": frame.mimeType },
+      body: frame.bytes,
+      cache: "no-store",
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    throw new HttpError(503, `The vision service is not running at ${base}. Start it (see vision-service/README.md).`);
+  }
+  if (!response.ok) {
+    const detail = await response.json().then((body) => body?.detail).catch(() => null);
+    throw new HttpError(502, `Vision service error: ${typeof detail === "string" ? detail : `HTTP ${response.status}`}`);
+  }
+
+  const parsed = visionResultSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw new HttpError(502, "The vision service sent an unexpected reply");
+  return parsed.data;
+}

@@ -160,6 +160,19 @@ To install the PWA, open `/m`. Android shows an **Install AssetVision App** bann
 | 13 | Export filtered CSV, open in Excel | Accents intact; cells starting with `=` show as text |
 | 14 | Android: open `/m` in Chrome (production build) | Install banner appears; installing opens full-screen at `/m` |
 
+## Camera borrowing kiosk (optional)
+
+`/dashboard/kiosk` (**Borrow & Return**) lets someone hold an item up to a camera to borrow or return it.
+YOLO recognises the item type, the app's printed QR sticker identifies the exact asset, and a person
+confirms before the loan is written to the `loans` table and the asset becomes Assigned.
+
+1. Apply the schema again (`npx supabase db reset`, or run `supabase/migrations/20261218140000_loans.sql`).
+2. Start the detector: see [`vision-service/README.md`](vision-service/README.md) (Docker, port 8000).
+3. Camera: set up the Raspberry Pi Zero W per [`camera-pi/README.md`](camera-pi/README.md) and set
+   `CAMERA_URL` in `.env.local`, or choose **This device's webcam** on the kiosk page to test without it.
+
+The detector uses Ultralytics YOLO (AGPL-3.0) as a separate service; see its README.
+
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup (cloud or local Supabase), scripts and the PR checklist, and follow the [Code of Conduct](CODE_OF_CONDUCT.md).

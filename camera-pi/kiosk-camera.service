@@ -1,0 +1,14 @@
+[Unit]
+Description=Asset kiosk camera (/capture)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+ExecStart=/usr/bin/python3 /home/pi/kiosk-camera/capture_server.py
+Restart=always
+RestartSec=3
+# Environment=CAMERA_KEY=change-me
+
+[Install]
+WantedBy=multi-user.target

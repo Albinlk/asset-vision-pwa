@@ -60,3 +60,18 @@ export interface AssetLog {
 
 export type AIExtractionResult = z.infer<typeof aiExtractionSchema>;
 export type BatchAIExtractionItem = z.infer<typeof batchAiExtractionSchema>["items"][number];
+
+export interface Loan {
+  id: string;
+  asset_id: string;
+  borrower: string;
+  due_on: string | null;
+  checked_out_at: string;
+  checked_out_by: string | null;
+  returned_at: string | null;
+  returned_by: string | null;
+  return_condition: AssetCondition | null;
+  capture_image_url: string | null;
+  detection: Record<string, unknown> | null;
+  notes: string | null;
+}

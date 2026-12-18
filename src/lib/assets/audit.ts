@@ -1,7 +1,7 @@
 import type { Asset, AssetLogAction } from "@/types/asset";
 
 export interface FieldChange {
-  update: Partial<Pick<Asset, "last_audited_at" | "location" | "status" | "assigned_to" | "notes">>;
+  update: Partial<Pick<Asset, "last_audited_at" | "location" | "status" | "assigned_to" | "notes" | "condition">>;
   log: { action_type: AssetLogAction; summary: string; metadata: Record<string, unknown> };
 }
 
