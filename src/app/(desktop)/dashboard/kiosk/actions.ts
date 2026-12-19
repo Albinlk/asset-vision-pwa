@@ -24,7 +24,11 @@ const detectionSchema = z
 
 const borrowSchema = z.object({
   assetId: uuid,
-  borrower: z.string().trim().min(1, "Enter who is borrowing it").max(255),
+  /** Typed name; ignored when borrowerId is set (the register's name is used instead). */
+  borrower: z.string().trim().max(255),
+  borrowerId: uuid.nullable(),
+  borrowerSource: z.enum(["face", "list", "typed"]),
+  faceSimilarity: z.number().min(-1).max(1).nullable(),
   dueOn: z.iso.date().nullable(),
   captureUrl: z
     .string()
@@ -49,8 +53,20 @@ async function loadAsset(id: string) {
 /** Kiosk "Confirm borrow": opens a loan and marks the asset Assigned to the borrower. */
 export async function borrowAssetAction(input: z.input<typeof borrowSchema>) {
   return run(async () => {
-    const { assetId, borrower, dueOn, captureUrl, detection } = borrowSchema.parse(input);
+    const parsed = borrowSchema.parse(input);
+    const { assetId, borrowerId, borrowerSource, faceSimilarity, dueOn, captureUrl, detection } = parsed;
     const { supabase, profile, asset } = await loadAsset(assetId);
+
+    let borrower = parsed.borrower;
+    if (borrowerId) {
+      const { data, error } = await supabase.from("borrowers").select("full_name, active").eq("id", borrowerId).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data?.active) throw new Error("That borrower is not registered or is inactive");
+      borrower = data.full_name;
+    } else if (borrowerSource !== "typed") {
+      throw new Error("Choose who is borrowing it");
+    }
+    if (!borrower) throw new Error("Enter who is borrowing it");
 
     const blocker = borrowBlocker(asset, (await findOpenLoan(supabase, asset.id)) !== null);
     if (blocker) throw new Error(blocker);
@@ -60,6 +76,9 @@ export async function borrowAssetAction(input: z.input<typeof borrowSchema>) {
       .insert({
         asset_id: asset.id,
         borrower,
+        borrower_id: borrowerId,
+        borrower_source: borrowerSource,
+        face_similarity: borrowerSource === "face" ? faceSimilarity : null,
         due_on: dueOn,
         checked_out_by: profile.id,
         capture_image_url: captureUrl,

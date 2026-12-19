@@ -76,3 +76,52 @@ export async function detectObjects(frame: Frame): Promise<VisionResult> {
   if (!parsed.success) throw new HttpError(502, "The vision service sent an unexpected reply");
   return parsed.data;
 }
+
+const faceResultSchema = z.object({
+  model: z.string(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  faces: z
+    .array(
+      z.object({
+        score: z.number(),
+        size_px: z.number().int(),
+        sharpness: z.number(),
+        box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }),
+        embedding: z.array(z.number().min(-1).max(1)).length(128),
+      }),
+    )
+    .max(10),
+  redacted_jpeg: z.string().nullable().optional(),
+});
+
+export type FaceResult = z.infer<typeof faceResultSchema>;
+
+/**
+ * Finds faces and their embeddings via the vision service (see vision-service/faces.py). With redact, it also
+ * returns the frame with every face pixelated, which is the copy the kiosk stores. Nothing is kept by the service.
+ */
+export async function detectFaces(frame: Frame, { redact = false } = {}): Promise<FaceResult> {
+  const base = (process.env.VISION_SERVICE_URL || DEFAULT_VISION_SERVICE_URL).replace(/\/$/, "");
+
+  let response: Response;
+  try {
+    response = await fetch(`${base}/faces${redact ? "?redact=1" : ""}`, {
+      method: "POST",
+      headers: { "Content-Type": frame.mimeType },
+      body: frame.bytes,
+      cache: "no-store",
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    throw new HttpError(503, `The vision service is not running at ${base}. Start it (see vision-service/README.md).`);
+  }
+  if (!response.ok) {
+    const detail = await response.json().then((body) => body?.detail).catch(() => null);
+    throw new HttpError(response.status === 503 ? 503 : 502, `Face service: ${typeof detail === "string" ? detail : `HTTP ${response.status}`}`);
+  }
+
+  const parsed = faceResultSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw new HttpError(502, "The vision service sent an unexpected face reply");
+  return parsed.data;
+}

@@ -3,7 +3,7 @@ import { requireProfile } from "@/lib/supabase/auth-helpers";
 import type { Asset, Loan } from "@/types/asset";
 
 export const LOAN_COLUMNS =
-  "id, asset_id, borrower, due_on, checked_out_at, checked_out_by, returned_at, returned_by, return_condition, capture_image_url, detection, notes";
+  "id, asset_id, borrower, due_on, checked_out_at, checked_out_by, returned_at, returned_by, return_condition, capture_image_url, detection, notes, borrower_id, borrower_source, face_similarity";
 
 export type OpenLoan = Loan & { asset: Pick<Asset, "asset_tag" | "name" | "category"> | null };
 

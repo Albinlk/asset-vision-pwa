@@ -1,3 +1,5 @@
 fastapi>=0.168
 uvicorn[standard]>=0.40
 ultralytics>=8.4.247
+opencv-python>=4.10
+numpy>=2.0

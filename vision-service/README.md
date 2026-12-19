@@ -5,6 +5,8 @@ It takes one photo and returns:
 
 - YOLO object detections (label, confidence, box as 0-1 fractions of the image)
 - every QR code it can read in the frame (the app's printed asset stickers)
+- on `/faces`: each face's box and a 128-number face embedding (for Face ID), and optionally the photo
+  with every face pixelated
 
 It never touches Supabase. The Next.js app calls it from `/api/kiosk/scan`.
 
@@ -29,6 +31,7 @@ cd vision-service
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
+python download_face_models.py   # YuNet + SFace into models/, checked by SHA-256
 uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
@@ -38,6 +41,11 @@ uvicorn app:app --host 127.0.0.1 --port 8000
 | --- | --- | --- |
 | `YOLO_MODEL` | `yolo26n.pt` | Any Ultralytics model file, e.g. your own `best.pt` after custom training |
 | `YOLO_MIN_CONFIDENCE` | `0.35` | Detections below this are dropped |
+| `FACE_MODEL_DIR` | `./models` | Where `download_face_models.py` put the face models |
+| `FACE_MIN_PX` | `60` | Faces smaller than this (pixels) are ignored for recognition |
+| `FACE_DETECT_SCORE` | `0.8` | Face detector confidence cut-off |
+
+If the face models are missing, `/detect` still works and `/faces` answers 503; `/health` says why.
 
 ## API
 
@@ -58,3 +66,26 @@ The default model knows the 80 COCO classes (laptop, keyboard, mouse, cell phone
 book, scissors, ...). To recognise your own item types, label photos (e.g. in Label Studio
 or Roboflow), train with `yolo detect train data=your.yaml model=yolo26n.pt`, and set
 `YOLO_MODEL=/app/best.pt`. Then add your labels to `src/lib/kiosk/labels.ts`.
+
+`POST /faces` (same body; add `?redact=1` for the pixelated copy):
+
+```json
+{
+  "model": "yunet-2023mar+sface-2021dec",
+  "width": 1280, "height": 960,
+  "faces": [{ "score": 0.94, "size_px": 210, "sharpness": 812.4,
+              "box": { "x": 0.4, "y": 0.2, "w": 0.16, "h": 0.22 }, "embedding": [0.0123, "... 128 numbers"] }],
+  "redacted_jpeg": "<base64, only with ?redact=1>"
+}
+```
+
+## Face ID (YuNet + SFace)
+
+Face detection is OpenCV's YuNet (MIT) and face embeddings are OpenCV's SFace (Apache-2.0), both run
+through OpenCV, so this part adds no AGPL code. The service keeps nothing: it returns embeddings, and
+matching happens in Postgres (`match_borrower_faces`). Embeddings are unit length, so cosine similarity
+is a dot product; the app preselects at 0.45 or more with a clear lead over the next person, and
+suggests from 0.363 (OpenCV's published SFace threshold). Thresholds live in `src/lib/kiosk/faces.ts`.
+
+Limits: a printed photo of an enrolled person can fool it (no liveness check), and accuracy drops with
+masks, strong backlight or very low resolution. That is why a person always confirms the borrower.

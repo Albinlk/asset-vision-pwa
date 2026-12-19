@@ -60,4 +60,17 @@ typescript (Apache-2.0).
 - **lightningcss** and **axe-core** (dev-only, build/lint tooling): MPL-2.0.
 - **caniuse-lite** (browser data used by build tooling): CC-BY-4.0.
 
-No GPL, AGPL, SSPL or non-commercial licenses were found in the dependency tree.
+No GPL, AGPL, SSPL or non-commercial licenses were found in the npm dependency tree.
+
+## Optional kiosk vision service (`vision-service/`, a separate program)
+
+Runs as its own process or Docker container and talks to the app over HTTP only. Its Python packages
+and model files are downloaded when you build or install it; none are stored in this repository.
+
+| Component | License | Notes |
+|---|---|---|
+| Ultralytics (YOLO) | AGPL-3.0 | Object detection. Commercial use needs an Ultralytics licence or another detector. |
+| OpenCV (`opencv-python`) | Apache-2.0 | QR reading, face detection and face embeddings |
+| YuNet face detector, `face_detection_yunet_2023mar.onnx` | MIT | From https://huggingface.co/opencv/face_detection_yunet |
+| SFace face recognizer, `face_recognition_sface_2021dec.onnx` | Apache-2.0 | From https://huggingface.co/opencv/face_recognition_sface |
+| FastAPI, Uvicorn, NumPy | MIT, BSD-3-Clause, BSD-3-Clause | |

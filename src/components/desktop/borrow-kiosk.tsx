@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Camera, CheckCircle2, LoaderCircle, ScanLine, Webcam } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, LoaderCircle, ScanFace, ScanLine, Webcam } from "lucide-react";
 import { toast } from "sonner";
 import { borrowAssetAction, returnAssetAction } from "@/app/(desktop)/dashboard/kiosk/actions";
 import type { KioskCandidate, KioskScanResponse } from "@/app/api/kiosk/scan/route";
@@ -14,6 +14,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { borrowBlocker } from "@/lib/assets/loans";
+import type { BorrowerOption } from "@/lib/data/borrowers";
+import { similarityPercent } from "@/lib/kiosk/faces";
 import { cn } from "@/lib/utils";
 import { ASSET_CONDITIONS } from "@/lib/validations/asset";
 
@@ -21,6 +23,9 @@ type Source = "camera" | "webcam";
 type Target = Pick<KioskCandidate, "id" | "asset_tag" | "name" | "category" | "status" | "condition" | "location">;
 
 const AUTO_SCAN_MS = 2500;
+/** Borrower picker value for "someone not on the list" (name typed by hand). */
+const TYPED = "__typed";
+const NONE = "__none";
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
 async function requestScan(frame: Blob | null): Promise<KioskScanResponse> {
@@ -34,7 +39,10 @@ async function requestScan(frame: Blob | null): Promise<KioskScanResponse> {
   return body as KioskScanResponse;
 }
 
-export function BorrowKiosk() {
+const borrowerLabel = (borrower: Pick<BorrowerOption, "full_name" | "member_id">) =>
+  borrower.member_id ? `${borrower.full_name} (${borrower.member_id})` : borrower.full_name;
+
+export function BorrowKiosk({ borrowers }: { borrowers: BorrowerOption[] }) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [source, setSource] = useState<Source>("camera");
@@ -43,7 +51,8 @@ export function BorrowKiosk() {
   const [autoScan, setAutoScan] = useState(false);
   const [result, setResult] = useState<KioskScanResponse | null>(null);
   const [picked, setPicked] = useState<KioskCandidate | null>(null);
-  const [borrower, setBorrower] = useState("");
+  const [borrowerChoice, setBorrowerChoice] = useState(borrowers.length ? NONE : TYPED);
+  const [typedName, setTypedName] = useState("");
   const [dueOn, setDueOn] = useState("");
   const [returnCondition, setReturnCondition] = useState<string>("unchanged");
   const [saving, setSaving] = useState(false);
@@ -92,6 +101,9 @@ export function BorrowKiosk() {
         setResult(next);
         setPicked(null);
         setReturnCondition("unchanged");
+        // A confident face match preselects the borrower; they still confirm. Otherwise they pick by hand.
+        if (next.face.decision.kind === "match") setBorrowerChoice(next.face.decision.best.borrower_id);
+        else setBorrowerChoice(borrowers.length ? NONE : TYPED);
         if (next.asset || next.candidates.length) setAutoScan(false); // something to act on: stop and wait
         return next;
       } catch (error) {
@@ -102,7 +114,7 @@ export function BorrowKiosk() {
         setScanning(false);
       }
     },
-    [source, grabWebcamFrame],
+    [source, grabWebcamFrame, borrowers.length],
   );
 
   useEffect(() => {
@@ -114,7 +126,8 @@ export function BorrowKiosk() {
   const reset = () => {
     setResult(null);
     setPicked(null);
-    setBorrower("");
+    setBorrowerChoice(borrowers.length ? NONE : TYPED);
+    setTypedName("");
     setDueOn("");
     setReturnCondition("unchanged");
   };
@@ -128,12 +141,34 @@ export function BorrowKiosk() {
   const openLoan = result?.asset ? result.openLoan : null;
   const blocker = target && !openLoan ? borrowBlocker(target, false) : null;
 
+  const face = result?.face ?? null;
+  const faceGuess = face && face.decision.kind !== "none" ? face.decision.best : null;
+  const chosenBorrower =
+    borrowerChoice === TYPED || borrowerChoice === NONE
+      ? null
+      : (borrowers.find((b) => b.id === borrowerChoice) ??
+        (faceGuess?.borrower_id === borrowerChoice ? { id: faceGuess.borrower_id, full_name: faceGuess.full_name, member_id: faceGuess.member_id } : null));
+  const borrowerName = borrowerChoice === TYPED ? typedName.trim() : (chosenBorrower?.full_name ?? "");
+  // "face" only when the person confirmed the camera's guess; picking anyone else from the list is "list".
+  const identifiedByFace = Boolean(chosenBorrower && faceGuess && chosenBorrower.id === faceGuess.borrower_id);
+  const borrowerOptions = [
+    { value: NONE, label: "Choose who is borrowing…" },
+    ...borrowers.map((b) => ({ value: b.id, label: borrowerLabel(b) })),
+    ...(faceGuess && !borrowers.some((b) => b.id === faceGuess.borrower_id)
+      ? [{ value: faceGuess.borrower_id, label: borrowerLabel(faceGuess) }]
+      : []),
+    { value: TYPED, label: "Someone not on the list (type a name)" },
+  ];
+
   const confirmBorrow = async () => {
     if (!target || !result) return;
     setSaving(true);
     const outcome = await borrowAssetAction({
       assetId: target.id,
-      borrower,
+      borrower: borrowerName,
+      borrowerId: chosenBorrower?.id ?? null,
+      borrowerSource: borrowerChoice === TYPED ? "typed" : identifiedByFace ? "face" : "list",
+      faceSimilarity: identifiedByFace && faceGuess ? faceGuess.similarity : null,
       dueOn: dueOn || null,
       captureUrl: result.captureUrl,
       detection: result.item
@@ -239,6 +274,16 @@ export function BorrowKiosk() {
                   </div>
                 );
               })}
+              {face?.box && (
+                <div
+                  className="absolute border-2 border-sky-500"
+                  style={{ left: percent(face.box.x), top: percent(face.box.y), width: percent(face.box.w), height: percent(face.box.h) }}
+                >
+                  <span className="absolute -bottom-5 left-0 whitespace-nowrap rounded bg-sky-600 px-1 text-xs text-white">
+                    {faceGuess ? `${faceGuess.full_name} ${similarityPercent(faceGuess.similarity)}%` : "face"}
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             source === "camera" && (
@@ -352,22 +397,80 @@ export function BorrowKiosk() {
               <p className="text-sm text-destructive">{blocker}</p>
             ) : (
               <div className="space-y-3">
-                <div className="space-y-1">
+                <div className="space-y-2">
                   <Label htmlFor="borrower">Borrower</Label>
-                  <Input id="borrower" value={borrower} onChange={(event) => setBorrower(event.target.value)} placeholder="Name or staff ID" maxLength={255} />
+                  <FaceNote
+                    face={face}
+                    chosenId={chosenBorrower?.id ?? null}
+                    onAccept={(id) => setBorrowerChoice(id)}
+                  />
+                  <EnumSelect id="borrower" label="Borrower" value={borrowerChoice} onChange={setBorrowerChoice} options={borrowerOptions} />
+                  {borrowerChoice === TYPED && (
+                    <Input
+                      aria-label="Borrower name"
+                      value={typedName}
+                      onChange={(event) => setTypedName(event.target.value)}
+                      placeholder="Name or staff ID"
+                      maxLength={255}
+                    />
+                  )}
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="due-on">Due back (optional)</Label>
                   <Input id="due-on" type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
                 </div>
-                <Button onClick={() => void confirmBorrow()} disabled={saving || !borrower.trim()} className="w-full">
-                  {saving && <LoaderCircle className="size-4 animate-spin" aria-hidden />} Confirm borrow
+                <Button onClick={() => void confirmBorrow()} disabled={saving || !borrowerName} className="w-full">
+                  {saving && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+                  {borrowerName ? `Confirm borrow for ${borrowerName}` : "Confirm borrow"}
                 </Button>
               </div>
             )}
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+/** What face recognition made of the person at the kiosk, with a one-tap "that's me" for a possible match. */
+function FaceNote({
+  face,
+  chosenId,
+  onAccept,
+}: {
+  face: KioskScanResponse["face"] | null;
+  chosenId: string | null;
+  onAccept: (borrowerId: string) => void;
+}) {
+  if (!face) return null;
+  if (face.error) return <p className="text-xs text-muted-foreground">Face ID unavailable ({face.error}). Choose the name below.</p>;
+  if (face.decision.kind === "none") {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {face.count ? "Face not recognised." : "No face seen."} Choose the name below.
+      </p>
+    );
+  }
+
+  const { best } = face.decision;
+  const percentMatch = similarityPercent(best.similarity);
+  if (chosenId === best.borrower_id) {
+    return (
+      <p className="flex items-center gap-1 text-sm text-emerald-600">
+        <ScanFace className="size-4" aria-hidden /> Recognised as <strong>{best.full_name}</strong> ({percentMatch}% match). Not you?
+        Choose your name below.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-amber-600">
+      <ScanFace className="size-4" aria-hidden />
+      <span>
+        {face.decision.kind === "match" ? "Recognised" : "Possibly"} {best.full_name} ({percentMatch}%).
+      </span>
+      <Button size="sm" variant="outline" onClick={() => onAccept(best.borrower_id)}>
+        That&apos;s me
+      </Button>
     </div>
   );
 }

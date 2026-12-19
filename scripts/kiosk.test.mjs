@@ -51,3 +51,37 @@ test("buildReturnChange releases custody and records a changed condition", () =>
   const maintenance = buildReturnChange({ status: "Maintenance", condition: "Good" }, "Aina", null, "loan-1");
   assert.equal(maintenance.update.status, "Maintenance");
 });
+
+import { decideFace, enrolmentProblem, FACE_MATCH, similarityPercent } from "../src/lib/kiosk/faces.ts";
+
+const person = (name, similarity) => ({ borrower_id: `id-${name}`, full_name: name, member_id: null, similarity });
+
+test("decideFace preselects only a strong, clear winner", () => {
+  assert.equal(decideFace([]).kind, "none");
+  assert.equal(decideFace([person("Aisyah", 0.3)]).kind, "none");
+  const strong = decideFace([person("Badrul", 0.2), person("Aisyah", 0.72)]);
+  assert.equal(strong.kind, "match");
+  assert.equal(strong.best.full_name, "Aisyah");
+  assert.equal(decideFace([person("Aisyah", FACE_MATCH.possible + 0.01)]).kind, "possible");
+  // Two people almost equally close: suggest, never preselect.
+  const tie = decideFace([person("Aisyah", 0.7), person("Badrul", 0.66)]);
+  assert.equal(tie.kind, "possible");
+  assert.equal(tie.best.full_name, "Aisyah");
+});
+
+const face = (overrides = {}) => ({ score: 0.95, size_px: 180, sharpness: 300, box: { x: 0, y: 0, w: 0.3, h: 0.4 }, embedding: [], ...overrides });
+
+test("enrolmentProblem wants exactly one large, clear face", () => {
+  assert.equal(enrolmentProblem([face()]), null);
+  assert.match(enrolmentProblem([]), /No face/);
+  assert.match(enrolmentProblem([face(), face()]), /More than one/);
+  assert.match(enrolmentProblem([face({ size_px: 60 })]), /too small/);
+  assert.match(enrolmentProblem([face({ score: 0.6 })]), /isn't clear/);
+  assert.match(enrolmentProblem([face({ sharpness: 5 })]), /blurry/);
+});
+
+test("similarityPercent clamps to 0-100", () => {
+  assert.equal(similarityPercent(0.724), 72);
+  assert.equal(similarityPercent(-0.2), 0);
+  assert.equal(similarityPercent(1.3), 100);
+});

@@ -173,6 +173,31 @@ confirms before the loan is written to the `loans` table and the asset becomes A
 
 The detector uses Ultralytics YOLO (AGPL-3.0) as a separate service; see its README.
 
+### Face ID for borrowers (optional)
+
+The kiosk can also recognise **who** is borrowing, so they don't have to find their name.
+
+1. Apply `supabase/migrations/20261219000000_borrower_faces.sql` (or `npx supabase db reset`). It adds
+   `borrowers`, `face_templates` and three columns on `loans`.
+2. Rebuild the vision service image (`docker build -t asset-vision-detector .` in `vision-service/`); it
+   downloads two small OpenCV face models (YuNet, MIT; SFace, Apache-2.0).
+3. As an admin, open **Borrowers & Face ID**, add people, then **Set up face ID**: read the consent text with
+   the person, tick their agreement, record it, and take 3 webcam samples.
+4. At the kiosk the person looks at the camera while holding the item. A confident match preselects their
+   name; a weaker one asks "That's me?"; no match means they pick their name or type it. Nothing is saved
+   until someone presses **Confirm borrow**.
+
+How face data is handled (Malaysia's PDPA treats it as sensitive personal data):
+
+- Face ID is opt-in per person, with consent recorded (who recorded it, when, and the wording version).
+  The database refuses face samples for anyone without consent.
+- Only 128-number face templates are stored, never photos. Enrolment photos are discarded after the
+  template is made. Nobody can read templates back through the API; the kiosk only asks the database
+  `match_borrower_faces()` for the closest people.
+- **Delete face data**, **Deactivate** or **Delete** on the Borrowers page removes the templates at once.
+- Kiosk photos kept with loans now have every face pixelated (when the face service is running).
+- Everything runs on your own machine; no face data goes to any cloud service.
+
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup (cloud or local Supabase), scripts and the PR checklist, and follow the [Code of Conduct](CODE_OF_CONDUCT.md).

@@ -74,4 +74,23 @@ export interface Loan {
   capture_image_url: string | null;
   detection: Record<string, unknown> | null;
   notes: string | null;
+  borrower_id: string | null;
+  borrower_source: BorrowerSource | null;
+  face_similarity: number | null;
+}
+
+/** How the borrower was identified at the kiosk. */
+export type BorrowerSource = "face" | "list" | "typed";
+
+/** Someone who can borrow at the kiosk (no login needed). Face templates live in face_templates and can't be read back. */
+export interface Borrower {
+  id: string;
+  full_name: string;
+  member_id: string | null;
+  email: string | null;
+  active: boolean;
+  face_consent_at: string | null;
+  face_consent_by: string | null;
+  face_consent_version: string | null;
+  created_at: string;
 }
