@@ -26,6 +26,8 @@ MODEL_ID = "yunet-2023mar+sface-2021dec"
 MIN_FACE_PX = int(os.getenv("FACE_MIN_PX", "60"))
 DETECT_SCORE = float(os.getenv("FACE_DETECT_SCORE", "0.8"))
 MAX_FACES = 5
+# Longest side of the copy the detector looks at. 640 still finds faces down to ~MIN_FACE_PX at 1296 px wide.
+DETECT_MAX_SIDE = int(os.getenv("FACE_DETECT_MAX_SIDE", "640"))
 
 
 class FaceModelsMissing(RuntimeError):
@@ -47,11 +49,18 @@ class FaceEngine:
     def analyze(self, image: np.ndarray) -> tuple[list[dict], np.ndarray]:
         """Returns (faces large enough to identify, largest first) and a copy of the image with every face pixelated."""
         height, width = image.shape[:2]
+        # Find faces on a smaller copy (most of YuNet's cost scales with pixels), then map the boxes and
+        # landmarks back to full size so the embedding is still taken from the full-resolution face.
+        scale = min(1.0, DETECT_MAX_SIDE / max(width, height))
+        small = image if scale == 1.0 else cv2.resize(image, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_AREA)
         with self._lock:
-            self._detector.setInputSize((width, height))
-            _, rows = self._detector.detect(image)
+            self._detector.setInputSize((small.shape[1], small.shape[0]))
+            _, rows = self._detector.detect(small)
             if rows is None:
                 return [], image.copy()
+            if scale != 1.0:
+                rows = rows.copy()
+                rows[:, :14] /= scale  # x, y, w, h and the five landmark points; column 14 is the score
 
             faces = []
             for row in rows:

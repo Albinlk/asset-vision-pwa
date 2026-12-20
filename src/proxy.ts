@@ -3,6 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isProtectedPath, PREFERRED_SHELL_COOKIE, shellHomePath } from "@/lib/device";
 import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from "@/lib/supabase/env";
 
+// Open mode: with these set (server-only, on the kiosk device), every page opens without a login, signed in as this
+// shared account (an admin in the lab setup). /login still works for anyone who wants their own login.
+const KIOSK_EMAIL = process.env.KIOSK_EMAIL;
+const KIOSK_PASSWORD = process.env.KIOSK_PASSWORD;
+const KIOSK_HOME = "/dashboard/kiosk";
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isProtected = isProtectedPath(pathname);
@@ -30,9 +36,17 @@ export async function proxy(request: NextRequest) {
   });
 
   // getUser() revalidates with Supabase Auth and refreshes the session cookies.
-  const {
+  let {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // Nobody signed in: sign in as the shared account (cookies set via setAll).
+  if (!user && KIOSK_EMAIL && KIOSK_PASSWORD && (pathname === "/" || isProtected)) {
+    const { data, error } = await supabase.auth.signInWithPassword({ email: KIOSK_EMAIL, password: KIOSK_PASSWORD });
+    if (error) console.error("[kiosk] auto sign-in failed:", error.message);
+    user = data.user;
+  }
+  const isKioskAccount = Boolean(user && KIOSK_EMAIL && user.email === KIOSK_EMAIL);
 
   const redirectTo = (path: string) => {
     const redirect = NextResponse.redirect(new URL(path, request.url));
@@ -45,7 +59,10 @@ export async function proxy(request: NextRequest) {
     return redirectTo(isProtected ? `/login?next=${encodeURIComponent(pathname + request.nextUrl.search)}` : "/login");
   }
 
-  if (user && (pathname === "/" || pathname === "/login")) {
+  // The shared account starts on the kiosk screen; every other page stays reachable from the sidebar.
+  if (isKioskAccount && pathname === "/") return redirectTo(KIOSK_HOME);
+
+  if (user && !isKioskAccount && (pathname === "/" || pathname === "/login")) {
     return redirectTo(
       shellHomePath(request.cookies.get(PREFERRED_SHELL_COOKIE)?.value, request.headers.get("user-agent")),
     );

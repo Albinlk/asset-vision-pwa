@@ -20,8 +20,8 @@ It never touches Supabase. The Next.js app calls it from `/api/kiosk/scan`.
 ```powershell
 cd vision-service
 docker build -t asset-vision-detector .
-docker run -d --name asset-vision-detector -p 8000:8000 asset-vision-detector
-curl http://127.0.0.1:8000/health
+docker run -d --name asset-vision-detector -p 127.0.0.1:8020:8000 asset-vision-detector
+curl http://127.0.0.1:8020/health
 ```
 
 ## Run without Docker
@@ -32,18 +32,19 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python download_face_models.py   # YuNet + SFace into models/, checked by SHA-256
-uvicorn app:app --host 127.0.0.1 --port 8000
+uvicorn app:app --host 127.0.0.1 --port 8020
 ```
 
 ## Settings (environment variables)
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `YOLO_MODEL` | `yolo26n.pt` | Any Ultralytics model file, e.g. your own `best.pt` after custom training |
+| `YOLO_MODEL` | `yolo26s.pt` | Any Ultralytics model file, e.g. your own `best.pt` after custom training |
 | `YOLO_MIN_CONFIDENCE` | `0.35` | Detections below this are dropped |
 | `FACE_MODEL_DIR` | `./models` | Where `download_face_models.py` put the face models |
 | `FACE_MIN_PX` | `60` | Faces smaller than this (pixels) are ignored for recognition |
 | `FACE_DETECT_SCORE` | `0.8` | Face detector confidence cut-off |
+| `FACE_DETECT_MAX_SIDE` | `640` | Faces are found on a copy this size (longest side), then measured at full size |
 
 If the face models are missing, `/detect` still works and `/faces` answers 503; `/health` says why.
 
@@ -53,7 +54,7 @@ If the face models are missing, `/detect` still works and `/faces` answers 503; 
 
 ```json
 {
-  "model": "yolo26n.pt",
+  "model": "yolo26s.pt",
   "width": 800, "height": 600,
   "detections": [{ "label": "laptop", "confidence": 0.91, "box": { "x": 0.1, "y": 0.2, "w": 0.5, "h": 0.4 } }],
   "qr_codes": ["https://host/m/audit?asset=<uuid>"]

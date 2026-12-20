@@ -9,10 +9,8 @@ export default async function KioskPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Borrow &amp; return</h1>
-        <p className="text-sm text-muted-foreground">
-          Hold the item up to the camera with its QR sticker facing it, and look at the camera, then scan. The camera
-          suggests the item and, for people enrolled in face ID, who you are; you confirm before anything is recorded.
-        </p>
+        <p className="text-sm text-muted-foreground">Show an item to the camera to borrow or return it.</p>
+
       </div>
       <BorrowKiosk borrowers={borrowers} />
       <OpenLoansTable loans={loans} />

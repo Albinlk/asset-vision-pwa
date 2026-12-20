@@ -4,7 +4,7 @@ import { HttpError } from "@/lib/ai/gemini";
 import type { Detection } from "@/lib/kiosk/labels";
 
 export const MAX_FRAME_BYTES = 8_000_000;
-const DEFAULT_VISION_SERVICE_URL = "http://127.0.0.1:8000";
+const DEFAULT_VISION_SERVICE_URL = "http://127.0.0.1:8020";
 
 const visionResultSchema = z.object({
   model: z.string(),
@@ -27,6 +27,21 @@ export interface Frame {
   mimeType: string;
 }
 
+/** GET from the kiosk camera server (same host as CAMERA_URL), with the shared key. Used for events and recordings. */
+export async function cameraFetch(path: string, init: { headers?: Record<string, string>; signal?: AbortSignal } = {}) {
+  const url = process.env.CAMERA_URL;
+  if (!url) throw new HttpError(500, "CAMERA_URL is not set in .env.local");
+  const key = process.env.CAMERA_KEY;
+  try {
+    return await fetch(new URL(path, url), {
+      cache: "no-store",
+      headers: { ...init.headers, ...(key ? { "X-Camera-Key": key } : {}) },
+      signal: init.signal,
+    });
+  } catch {
+    throw new HttpError(503, "The kiosk camera did not answer");
+  }
+}
 /** Pulls one JPEG from the kiosk camera (Raspberry Pi or ESP32) on the local network (CAMERA_URL, e.g. http://raspberrypi.local:8080/capture). */
 export async function captureFromCamera(): Promise<Frame> {
   const url = process.env.CAMERA_URL;

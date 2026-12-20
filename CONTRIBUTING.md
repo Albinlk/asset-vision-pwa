@@ -47,7 +47,7 @@ Never use the Supabase `service_role` key in this app, and never commit `.env.lo
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server on http://localhost:3000 |
+| `npm run dev` | Dev server on http://localhost:3010 |
 | `npm run dev:https` | Dev server over HTTPS on your LAN (for phone camera testing) |
 | `npm run build` / `npm start` | Production build / serve it |
 | `npm run lint` | ESLint |

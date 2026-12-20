@@ -42,6 +42,11 @@ export interface KioskScanResponse {
   categoryCheck: CategoryCheck | null;
   /** When no QR tag was read: Available assets in the detected item's category to pick from. */
   candidates: KioskCandidate[];
+  /**
+   * True when this frame is worth stopping on: a QR tag matched an asset, or the camera's item guess matched the
+   * previous frame's (sent back as ?confirm=<category>). Face ID and the stored photo only run for these frames.
+   */
+  hit: boolean;
   face: KioskFace;
 }
 
@@ -63,7 +68,8 @@ async function readFrame(request: Request): Promise<{ frame: Frame; source: Kios
 }
 
 /** Matches the largest face against enrolled borrowers, inside the database (match_borrower_faces). */
-async function identify(supabase: Supabase, faces: FaceResult | Error): Promise<KioskFace> {
+async function identify(supabase: Supabase, faces: FaceResult | Error | null): Promise<KioskFace> {
+  if (!faces) return { ...NO_FACE, error: null };
   if (faces instanceof Error) return { ...NO_FACE, error: faces.message };
   const face = faces.faces[0];
   if (!face) return { ...NO_FACE, error: null };
@@ -82,14 +88,10 @@ async function identify(supabase: Supabase, faces: FaceResult | Error): Promise<
 export async function POST(request: Request) {
   try {
     await requireUser();
-    const { supabase, isAdmin } = await requireProfile();
-    const { frame, source } = await readFrame(request);
-    const [vision, faces] = await Promise.all([
-      detectObjects(frame),
-      detectFaces(frame, { redact: true }).catch((error: unknown) =>
-        error instanceof Error ? error : new Error("Face recognition is unavailable"),
-      ),
-    ]);
+    // Profile lookup and camera capture don't depend on each other: run them together.
+    const [{ supabase, isAdmin }, { frame, source }] = await Promise.all([requireProfile(), readFrame(request)]);
+    // Live frames only need object + QR detection; on a slow device (Pi) face work on every frame halves the rate.
+    const vision = await detectObjects(frame);
 
     let asset: Asset | null = null;
     for (const code of vision.qr_codes) {
@@ -114,10 +116,19 @@ export async function POST(request: Request) {
       candidates = data as KioskCandidate[];
     }
 
+    // One noisy frame shouldn't stop the kiosk on a wrong guess: a camera guess counts once two frames in a row agree.
+    const confirm = new URL(request.url).searchParams.get("confirm");
+    const hit = Boolean(asset || (candidates.length && item?.category && item.category === confirm));
+    const faces = hit
+      ? await detectFaces(frame, { redact: true }).catch((error: unknown) =>
+          error instanceof Error ? error : new Error("Face recognition is unavailable"),
+        )
+      : null;
+
     let captureUrl: string | null = null;
-    if (asset || candidates.length) {
+    if (hit) {
       // Store the copy with faces pixelated: the loan record needs the item, not who held it.
-      const redacted = !(faces instanceof Error) && faces.redacted_jpeg ? Buffer.from(faces.redacted_jpeg, "base64") : null;
+      const redacted = faces && !(faces instanceof Error) && faces.redacted_jpeg ? Buffer.from(faces.redacted_jpeg, "base64") : null;
       const stored = redacted ? { bytes: redacted, mimeType: "image/jpeg" } : frame;
       const extension = stored.mimeType === "image/png" ? "png" : stored.mimeType === "image/webp" ? "webp" : "jpg";
       const path = `kiosk/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${extension}`;
@@ -128,6 +139,7 @@ export async function POST(request: Request) {
       else captureUrl = supabase.storage.from(ASSET_IMAGES_BUCKET).getPublicUrl(path).data.publicUrl;
     }
 
+    const [openLoan, face] = await Promise.all([asset ? findOpenLoan(supabase, asset.id) : null, identify(supabase, faces)]);
     const body: KioskScanResponse = {
       source,
       image: `data:${frame.mimeType};base64,${Buffer.from(frame.bytes).toString("base64")}`,
@@ -139,10 +151,11 @@ export async function POST(request: Request) {
       qrCodes: vision.qr_codes,
       item,
       asset: asset ? redactFinancials(asset, isAdmin) : null,
-      openLoan: asset ? await findOpenLoan(supabase, asset.id) : null,
+      openLoan,
       categoryCheck: asset ? checkCategory(asset.category, vision.detections) : null,
       candidates,
-      face: await identify(supabase, faces),
+      hit,
+      face,
     };
     return NextResponse.json(body);
   } catch (error) {

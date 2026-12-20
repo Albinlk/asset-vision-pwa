@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY download_face_models.py .
 # Download the models at build time so the container starts offline.
-RUN python -c "from ultralytics import YOLO; YOLO('yolo26n.pt')" \
+RUN python -c "from ultralytics import YOLO; YOLO('yolo26s.pt')" \
     && python download_face_models.py
 COPY app.py faces.py ./
 

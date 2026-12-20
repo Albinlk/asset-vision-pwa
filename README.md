@@ -39,7 +39,7 @@ The full spec is in [SPEC.md](SPEC.md).
 npm install
 cp .env.local.example .env.local      # then fill in the three values (see Setup step 2)
 # In your Supabase project's SQL Editor, run all of supabase/schema.sql (see Setup step 3)
-npm run dev                           # http://localhost:3000; the first sign-up becomes Admin
+npm run dev                           # http://localhost:3010; the first sign-up becomes Admin
 ```
 
 For a local Supabase stack instead of a cloud project, see [CONTRIBUTING.md](CONTRIBUTING.md#supabase).
@@ -97,7 +97,7 @@ $env:npm_config_userconfig = "$env:TEMP\npmrc-noallow"; npm install <package>
 
 4. **Auth settings (optional).** By default Supabase requires email confirmation, so after signing up you'll see "Check your email". For local testing you can turn it off under Authentication → Sign In / Providers → Email → *Confirm email*.
 
-5. **Bootstrap the first Admin.** Run `npm run dev`, open http://localhost:3000, and sign up. The **first** account becomes Admin. Ask teammates to sign up afterwards (they join as Field Auditors), then promote anyone you need under **Team & Roles**.
+5. **Bootstrap the first Admin.** Run `npm run dev`, open http://localhost:3010, and sign up. The **first** account becomes Admin. Ask teammates to sign up afterwards (they join as Field Auditors), then promote anyone you need under **Team & Roles**.
 
 ## Testing on a phone (camera needs HTTPS)
 
@@ -110,7 +110,7 @@ npm run dev:https
 This runs `next dev --experimental-https --hostname 0.0.0.0`. It creates a self-signed certificate (using mkcert) and serves `https://<your-PC-LAN-IP>:3000` to devices on the same Wi-Fi. The certificate is only trusted on this PC, so:
 
 - **Android Chrome:** open the LAN URL and accept the certificate warning ("Advanced → Proceed").
-- **iPhone Safari:** self-signed LAN certificates are hard to trust on iOS. The easiest route is an HTTPS tunnel to your dev server, for example `cloudflared tunnel --url http://localhost:3000`, then open the tunnel URL on the phone. Add that URL to Supabase → Authentication → URL Configuration if you use email links.
+- **iPhone Safari:** self-signed LAN certificates are hard to trust on iOS. The easiest route is an HTTPS tunnel to your dev server, for example `cloudflared tunnel --url http://localhost:3010`, then open the tunnel URL on the phone. Add that URL to Supabase → Authentication → URL Configuration if you use email links.
 - Allow port 3000 through the Windows firewall if the phone can't connect.
 
 To install the PWA, open `/m`. Android shows an **Install AssetVision App** banner; on iOS, tap **Share → Add to Home Screen**. The service worker (`public/sw.js`) only registers in production builds, so run `npm run build` then `npm start` to test installation.
@@ -119,7 +119,7 @@ To install the PWA, open `/m`. Android shows an **Install AssetVision App** bann
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server on http://localhost:3000 |
+| `npm run dev` | Dev server on http://localhost:3010 |
 | `npm run dev:https` | Dev server over HTTPS on your LAN (phone camera testing) |
 | `npm run build` / `npm start` | Production build / serve it |
 | `npm run typecheck` | `next typegen` + `tsc --noEmit` (Next 16 route types must be generated first) |

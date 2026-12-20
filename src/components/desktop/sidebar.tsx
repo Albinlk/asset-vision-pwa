@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftRight, Boxes, Camera, LayoutDashboard, QrCode, ScanFace, ScanLine, Users } from "lucide-react";
+import { ArrowLeftRight, Boxes, Camera, LayoutDashboard, QrCode, ScanFace, ScanLine, Users, Video } from "lucide-react";
 import { useUserRole } from "@/components/providers/role-provider";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/dashboard/inventory", label: "Inventory", icon: Boxes, adminOnly: false },
   { href: "/dashboard/kiosk", label: "Borrow & Return", icon: ArrowLeftRight, adminOnly: false },
   { href: "/dashboard/borrowers", label: "Borrowers & Face ID", icon: ScanFace, adminOnly: true },
+  { href: "/dashboard/camera", label: "Camera recordings", icon: Video, adminOnly: true },
   { href: "/dashboard/print-qr", label: "QR Print Studio", icon: QrCode, adminOnly: false },
   { href: "/dashboard/batch-scan", label: "Batch Photo Scan", icon: Camera, adminOnly: true },
   { href: "/dashboard/team", label: "Team & Roles", icon: Users, adminOnly: true },
